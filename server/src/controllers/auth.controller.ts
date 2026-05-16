@@ -39,7 +39,7 @@ export const register = async (req: Request, res: Response, next: NextFunction):
       message: "Account created successfully.",
       data: {
         token,
-        user: { id: user._id, name: user.name, email: user.email, phone: user.phone },
+        user: { id: user._id.toString(), name: user.name, email: user.email, phone: user.phone },
       },
     });
   } catch (error) {
@@ -76,7 +76,7 @@ export const login = async (req: Request, res: Response, next: NextFunction): Pr
       message: "Login successful.",
       data: {
         token,
-        user: { id: user._id, name: user.name, email: user.email, phone: user.phone },
+        user: { id: user._id.toString(), name: user.name, email: user.email, phone: user.phone },
       },
     });
   } catch (error) {
@@ -87,9 +87,9 @@ export const login = async (req: Request, res: Response, next: NextFunction): Pr
 // GET /api/auth/me — Protected — Return current user profile
 export const getMe = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
-    const currentUser = (req as any).user;
+    const currentUser = req.user;
 
-    if (!currentUser) { 
+    if (!currentUser?.userId) {
       res.status(401).json({ success: false, message: "Not authenticated." });
       return;
     }
@@ -104,7 +104,7 @@ export const getMe = async (req: Request, res: Response, next: NextFunction): Pr
       success: true,
       data: {
         user: {
-          id: user._id,
+          id: user._id.toString(),
           name: user.name,
           email: user.email,
           phone: user.phone,

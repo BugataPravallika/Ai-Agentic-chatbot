@@ -2,6 +2,8 @@
 
 > **Your Gateway to Smarter Education Decisions** — Est. 2005
 
+**Repository:** [github.com/BugataPravallika/Ai-Agentic-chatbot](https://github.com/BugataPravallika/Ai-Agentic-chatbot)
+
 <div align="center">
 
 ![EduReach Banner](https://res.cloudinary.com/dpvbaiyus/image/upload/v1772014920/campus_lnna9a.avif)
@@ -160,22 +162,29 @@ Cutting-edge labs and research facilities
 ## 🚀 Quick Start
 
 ### Prerequisites
-- Node.js 16.x or higher
-- npm or yarn
-- Git
+- Node.js 24+ (server uses native TypeScript)
+- MongoDB Atlas cluster (or local MongoDB)
+- [Google AI Studio API key](https://aistudio.google.com/apikey) (for RAG chatbot)
+- npm and Git
 
 ### Installation
 
-#### Client Setup
 ```bash
-cd client
+git clone https://github.com/BugataPravallika/Ai-Agentic-chatbot.git
+cd Ai-Agentic-chatbot
+```
+
+#### Server
+```bash
+cd server
 npm install
+cp .env.example .env   # then fill in your values
 npm run dev
 ```
 
-#### Server Setup
+#### Client
 ```bash
-cd server
+cd client
 npm install
 npm run dev
 ```
@@ -192,7 +201,7 @@ npm run dev
 # Terminal 2: Start server
 cd server
 npm run dev
-# Runs on http://localhost:3000
+# Runs on http://localhost:5000
 ```
 
 **Production Build:**
@@ -315,25 +324,32 @@ edureach-platform/
 ```
 POST   /api/auth/register      - Register new user
 POST   /api/auth/login         - User login
-POST   /api/auth/logout        - User logout
-GET    /api/auth/profile       - Get user profile
+GET    /api/auth/me            - Get current user (Bearer token)
+```
+
+**Chat Routes:**
+```
+POST   /api/chat/message        - AI counselor message (RAG)
 ```
 
 ### Environment Variables
 
-**Client (.env):**
+Copy `server/.env.example` to `server/.env` and set:
+
 ```env
-VITE_API_URL=http://localhost:3000
+PORT=5000
+MONGODB_URI=mongodb+srv://...
+JWT_SECRET=your_secret
+JWT_EXPIRES_IN=7d
+CLIENT_URL=http://localhost:5173
+GOOGLE_API_KEY=your_google_api_key
 ```
 
-**Server (.env):**
-```env
-PORT=3000
-NODE_ENV=development
-DATABASE_URL=your_db_url
-JWT_SECRET=your_jwt_secret
-JWT_EXPIRE=7d
-```
+The client calls `http://localhost:5000/api` by default (`client/src/services/api.ts`).
+
+### MongoDB connection (Windows)
+
+If you see `querySrv ECONNREFUSED`, whitelist your IP in MongoDB Atlas **Network Access** and see `MONGODB_FIX.md`. The server uses public DNS (`8.8.8.8`) to resolve Atlas SRV records on Windows.
 
 ---
 

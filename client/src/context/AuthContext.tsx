@@ -11,7 +11,7 @@ interface User {
 interface AuthContextType {
   user: User | null;
   loading: boolean;
-  login: (token: string) => void;
+  login: (token: string, user?: User) => void;
   logout: () => void;
 }
 
@@ -25,7 +25,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const token = localStorage.getItem("token");
     if (token) {
       getMe()
-        .then((data) => setUser(data.user))
+        .then((data) =>
+          setUser({
+            id: String(data.user.id),
+            name: data.user.name,
+            email: data.user.email,
+            phone: data.user.phone,
+          })
+        )
         .catch(() => {
           localStorage.removeItem("token");
           setUser(null);
@@ -36,10 +43,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const login = (token: string) => {
+  const login = (token: string, userFromAuth?: User) => {
     localStorage.setItem("token", token);
+    if (userFromAuth) {
+      setUser({
+        id: String(userFromAuth.id),
+        name: userFromAuth.name,
+        email: userFromAuth.email,
+        phone: userFromAuth.phone,
+      });
+      return;
+    }
     getMe()
-      .then((data) => setUser(data.user))
+      .then((data) =>
+        setUser({
+          id: String(data.user.id),
+          name: data.user.name,
+          email: data.user.email,
+          phone: data.user.phone,
+        })
+      )
       .catch(() => {
         localStorage.removeItem("token");
         setUser(null);
