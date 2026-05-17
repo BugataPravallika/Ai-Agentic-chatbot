@@ -7,6 +7,7 @@ build/
 *.log
 .DS_Store
 .vscode/
+.cursor/
 .idea/
 *.swp
 *.swo

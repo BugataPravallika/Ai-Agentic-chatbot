@@ -17,7 +17,7 @@ export default function StudentLifeSection() {
           {campusFeatures.map((feature) => (
             <div
               key={feature.title}
-              className="group relative rounded-xl overflow-hidden h-64 cursor-pointer"
+              className="group relative rounded-xl overflow-hidden h-64"
             >
               {/* Image - zooms on hover */}
               <img
