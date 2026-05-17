@@ -5,7 +5,7 @@ interface User {
   id: string;
   name: string;
   email: string;
-  phone?: string;
+  phone?: string | null;
 }
 
 interface AuthContextType {
@@ -50,7 +50,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         id: String(userFromAuth.id),
         name: userFromAuth.name,
         email: userFromAuth.email,
-        phone: userFromAuth.phone,
+        phone: userFromAuth.phone ?? undefined,
       });
       return;
     }

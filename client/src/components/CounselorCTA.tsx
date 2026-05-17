@@ -40,7 +40,7 @@ export default function CounselorCTA({ onOpenCall }: CounselorCTAProps) {
           className="inline-flex items-center gap-2 bg-white text-maroon px-8 py-4 rounded-xl font-semibold text-lg hover:bg-amber-300 hover:text-maroon-dark transition-colors duration-300 shadow-lg"
         >
           <PhoneCall className="w-5 h-5" />
-          Talk to Counsellor
+          Talk to AI Counselor
         </button>
       </div>
     </section>

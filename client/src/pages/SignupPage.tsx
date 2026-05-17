@@ -29,8 +29,8 @@ export default function SignupPage() {
       login(data.token, data.user);
       toast.success("Account created! Welcome to EduReach.");
       navigate("/");
-    } catch (err: any) {
-      toast.error(err.response?.data?.message || "Registration failed");
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Registration failed");
     } finally {
       setLoading(false);
     }

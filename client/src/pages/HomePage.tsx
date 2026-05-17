@@ -13,7 +13,6 @@ import EventsGallery from "../components/EventsGallery";
 import CounselorCTA from "../components/CounselorCTA";
 import HiringStatsSection from "../components/HiringStatsSection";
 import Footer from "../components/Footer";
-import Navbar from "../components/Navbar";
 
 export default function HomePage() {
   const { user } = useAuth();
@@ -30,7 +29,6 @@ export default function HomePage() {
 
   return (
     <div>
-      <Navbar />
       {/* Visible to everyone */}
       <HeroSection />
       <AboutSection />

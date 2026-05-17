@@ -27,8 +27,8 @@ export default function LoginPage() {
       login(data.token, data.user);
       toast.success("Welcome back!");
       navigate("/");
-    } catch (err: any) {
-      toast.error(err.response?.data?.message || "Login failed");
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Login failed");
     } finally {
       setLoading(false);
     }

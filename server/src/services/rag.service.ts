@@ -1,5 +1,11 @@
+import dns from "node:dns";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+
+dns.setServers(["8.8.8.8", "8.8.4.4", "1.1.1.1"]);
+
+/** Must match Atlas Vector Search index name on edureach_db.knowledge_docs */
+const VECTOR_INDEX_NAME = process.env.MONGODB_VECTOR_INDEX || "edureachvectorindex";
 import { MongoClient } from "mongodb";
 import { createAgent, tool } from "langchain";
 import {
@@ -43,7 +49,7 @@ const getVectorStore = async () => {
 
   return new MongoDBAtlasVectorSearch(getEmbeddings(), {
     collection: collection as any,
-    indexName: "edureach_vector_index",
+    indexName: VECTOR_INDEX_NAME,
     textKey: "text",
     embeddingKey: "embedding",
   });
@@ -108,7 +114,7 @@ export const initializeKnowledgeBase = async (): Promise<void> => {
   // EMBED + STORE
   const vectorStore = new MongoDBAtlasVectorSearch(embeddings, {
     collection: collection as any,
-    indexName: "edureach_vector_index",
+    indexName: VECTOR_INDEX_NAME,
     textKey: "text",
     embeddingKey: "embedding",
   });
@@ -122,19 +128,77 @@ export const initializeKnowledgeBase = async (): Promise<void> => {
 
   if (verifyDoc && Array.isArray(verifyDoc.embedding) && verifyDoc.embedding.length > 0) {
     console.log(`    ${allSplits.length} chunks stored (${verifyDoc.embedding.length}D embeddings)`);
-    console.log(`     IMPORTANT: Create Atlas Vector Search index with numDimensions: ${verifyDoc.embedding.length}`);
+    console.log(
+      `     Atlas Vector Search: edureach_db.knowledge_docs → index "edureachvectorindex" (${verifyDoc.embedding.length} dimensions, path: embedding)`
+    );
   } else {
     await collection.deleteMany({});
     throw new Error(" Embeddings are empty! Google API returned no vectors.");
   }
 };
-const createRetrieveTool = (vectorStore: MongoDBAtlasVectorSearch) => {
+const cosineSimilarity = (a: number[], b: number[]): number => {
+  let dot = 0;
+  let normA = 0;
+  let normB = 0;
+  for (let i = 0; i < a.length; i++) {
+    dot += a[i]! * b[i]!;
+    normA += a[i]! * a[i]!;
+    normB += b[i]! * b[i]!;
+  }
+  const denom = Math.sqrt(normA) * Math.sqrt(normB);
+  return denom === 0 ? 0 : dot / denom;
+};
+
+/** Search knowledge chunks — Atlas vector index if available, else in-memory similarity */
+const searchKnowledgeBase = async (query: string, k = 4): Promise<string[]> => {
+  const client = await getMongoClient();
+  const collection = client.db("edureach_db").collection("knowledge_docs");
+
+  const stored = await collection
+    .find({ embedding: { $exists: true, $not: { $size: 0 } } })
+    .toArray();
+
+  if (stored.length === 0) {
+    console.warn(" No knowledge chunks found in edureach_db.knowledge_docs");
+    return [];
+  }
+
+  // Try Atlas Vector Search first (index: edureachvectorindex on edureach_db.knowledge_docs)
+  try {
+    const vectorStore = await getVectorStore();
+    const atlasDocs = await vectorStore.similaritySearch(query, k);
+    if (atlasDocs.length > 0) {
+      return atlasDocs.map((doc) => doc.pageContent);
+    }
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.warn(` Atlas vector search unavailable (${msg}) — using embedding fallback`);
+  }
+
+  // Fallback: cosine similarity over stored embeddings (works without Atlas Search index)
+  const embeddings = getEmbeddings();
+  const queryVector = await embeddings.embedQuery(query);
+
+  const ranked = stored
+    .map((doc) => ({
+      text: typeof doc.text === "string" ? doc.text : "",
+      score: cosineSimilarity(queryVector, doc.embedding as number[]),
+    }))
+    .filter((item) => item.text.length > 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, k);
+
+  return ranked.map((item) => item.text);
+};
+
+const createRetrieveTool = (searchFn: (query: string) => Promise<string[]>) => {
   return tool(
     async ({ query }: { query: string }) => {
-      const retrievedDocs = await vectorStore.similaritySearch(query, 3);
-      return retrievedDocs
-        .map((doc) => `Source: ${doc.metadata.source}\nContent: ${doc.pageContent}`)
-        .join("\n\n");
+      const chunks = await searchFn(query);
+      if (chunks.length === 0) {
+        return "No matching documents found in the knowledge base.";
+      }
+      return chunks.map((text, i) => `[${i + 1}] ${text}`).join("\n\n");
     },
     {
       name: "retrieve",
@@ -149,22 +213,50 @@ const createRetrieveTool = (vectorStore: MongoDBAtlasVectorSearch) => {
 // --- Get RAG Response ---
 export const getRAGResponse = async (question: string): Promise<string> => {
   try {
-    const vectorStore = await getVectorStore();
-    const retrieve = createRetrieveTool(vectorStore);
+    const contextChunks = await searchKnowledgeBase(question, 4);
+    const context = contextChunks.join("\n\n");
 
     const model = new ChatGoogleGenerativeAI({
       model: "gemini-2.5-flash",
-      temperature: 0.7,
+      temperature: 0.3,
     });
+
+    // Direct RAG when we have context (faster and more reliable than agent-only)
+    if (context.trim()) {
+      const direct = await model.invoke(
+        `You are EduReach Bot, an AI counselor for EduReach College, Hyderabad.\n` +
+          `Answer ONLY using the knowledge base context below. Be concise and friendly.\n` +
+          `If the context contains the answer, give specific numbers and details.\n` +
+          `If the context does not contain the answer, reply exactly:\n` +
+          `"I don't have that information right now. Click Talk to Us to speak with a counselor."\n\n` +
+          `Knowledge base context:\n${context}\n\n` +
+          `Student question: ${question}`
+      );
+
+      const directText =
+        typeof direct.content === "string"
+          ? direct.content
+          : JSON.stringify(direct.content);
+
+      if (
+        directText &&
+        !directText.includes("I don't have that information right now")
+      ) {
+        return directText;
+      }
+    }
+
+    // Agent path with improved retrieve tool (fallback)
+    const retrieve = createRetrieveTool((q) => searchKnowledgeBase(q, 4));
 
     const agent = createAgent({
       model,
       tools: [retrieve],
       systemPrompt:
         "You are EduReach Bot, a helpful AI counselor for EduReach College, Hyderabad. " +
-        "ALWAYS use the retrieve tool to search the knowledge base before answering. " +
-        "Be concise, friendly, and professional. " +
-        "If the information is not found, say: " +
+        "ALWAYS call the retrieve tool before answering. " +
+        "Use retrieved text to answer with specific fees, dates, and facts. " +
+        "Only if retrieve returns nothing useful, say: " +
         "'I don't have that information right now. Click Talk to Us to speak with a counselor.'",
     });
 

@@ -4,6 +4,7 @@ import cors from "cors";
 import authRoutes from "./routes/auth.routes.ts";
 import chatRoutes from "./routes/chat.routes.ts"; 
 import errorHandler from "./middleware/error-handler.middleware.ts";
+import vapiRoutes from "./routes/vapi.routes.ts";
 
 const app: Application = express();
 
@@ -18,8 +19,13 @@ app.use(
 app.use(express.json({ limit: "10mb" }));
 app.use(express.urlencoded({ extended: true }));
 
+app.get("/api/health", (_req: Request, res: Response) => {
+  res.json({ success: true, message: "EduReach API is running." });
+});
+
 app.use("/api/auth", authRoutes);
 app.use("/api/chat", chatRoutes);
+app.use("/api/vapi", vapiRoutes);
 app.use((_req: Request, res: Response) => {
   res.status(404).json({ success: false, message: "Route not found." });
 });
